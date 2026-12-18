@@ -23,6 +23,51 @@ function Projects() {
     Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
   });
 
+  // FETCH PROJECTS WHEN COMPONENT LOADS
+  useEffect(() => {
+    let active = true;
+
+    Promise.resolve()
+      .then(() =>
+        fetch(API_URL, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
+          }
+        })
+      )
+      .then(async (response) => {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to fetch projects.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        if (active) {
+          setProjects(data.projects || []);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || "Unable to load projects.");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // MANUAL PROJECT REFRESH
   const fetchProjects = async () => {
     try {
       setLoading(true);
@@ -47,10 +92,6 @@ function Projects() {
     }
   };
 
-  useEffect(() => {
-    fetchProjects();
-  }, []);
-
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -71,6 +112,7 @@ function Projects() {
     setEditingId(null);
   };
 
+  // CREATE / UPDATE PROJECT
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -119,6 +161,7 @@ function Projects() {
     }
   };
 
+  // EDIT PROJECT
   const handleEdit = (project) => {
     setForm({
       name: project.name || "",
@@ -137,6 +180,7 @@ function Projects() {
     });
   };
 
+  // DELETE PROJECT
   const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this project? This action cannot be undone."

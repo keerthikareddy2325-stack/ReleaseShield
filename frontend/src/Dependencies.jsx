@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const PROJECTS_API = "http://localhost:5000/api/projects";
 const DEPENDENCIES_API = "http://localhost:5000/api/dependencies";
@@ -23,56 +23,106 @@ function Dependencies() {
 
   const token = localStorage.getItem("releaseShieldToken");
 
-  const headers = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`
-  };
+  const headers = useMemo(
+    () => ({
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token
+    }),
+    [token]
+  );
 
-  const loadProjects = async () => {
-    try {
-      const response = await fetch(PROJECTS_API, { headers });
-      const data = await response.json();
+  // Fetch projects.
+  const requestProjects = useCallback(async () => {
+    const response = await fetch(PROJECTS_API, { headers });
+    const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to load projects.");
-      }
-
-      const projectList = Array.isArray(data)
-        ? data
-        : data.projects || [];
-
-      setProjects(projectList);
-
-      if (projectList.length > 0) {
-        setSelectedProject((current) => current || projectList[0]._id);
-      }
-    } catch (err) {
-      setError(err.message);
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to load projects.");
     }
-  };
 
-  const loadDependencies = async (projectId = selectedProject) => {
-    if (!projectId) return;
+    return Array.isArray(data) ? data : data.projects || [];
+  }, [headers]);
 
-    try {
-      setLoading(true);
-      setError("");
+  // Fetch dependencies.
+  const requestDependencies = useCallback(
+    async (projectId) => {
+      const url = DEPENDENCIES_API + "/project/" + projectId;
 
-      const response = await fetch(
-        `${DEPENDENCIES_API}/project/${projectId}`,
-        { headers }
-      );
-
+      const response = await fetch(url, { headers });
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.message || "Unable to load dependencies.");
       }
 
-      const dependencyList = Array.isArray(data)
-        ? data
-        : data.dependencies || [];
+      return Array.isArray(data) ? data : data.dependencies || [];
+    },
+    [headers]
+  );
 
+  // Load projects when the component mounts.
+  useEffect(() => {
+    let ignore = false;
+
+    requestProjects()
+      .then((projectList) => {
+        if (ignore) return;
+
+        setProjects(projectList);
+
+        if (projectList.length > 0) {
+          setSelectedProject((current) => current || projectList[0]._id);
+        } else {
+          setSelectedProject("");
+        }
+      })
+      .catch((err) => {
+        if (!ignore) {
+          setError(err.message);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [requestProjects]);
+
+  // Load dependencies whenever the selected project changes.
+  useEffect(() => {
+    if (!selectedProject) return undefined;
+
+    let ignore = false;
+
+    requestDependencies(selectedProject)
+      .then((dependencyList) => {
+        if (!ignore) {
+          setDependencies(dependencyList);
+        }
+      })
+      .catch((err) => {
+        if (!ignore) {
+          setError(err.message);
+          setDependencies([]);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [selectedProject, requestDependencies]);
+
+  // Refresh dependencies.
+  const loadDependencies = async (projectId = selectedProject) => {
+    if (!projectId) {
+      setDependencies([]);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const dependencyList = await requestDependencies(projectId);
       setDependencies(dependencyList);
     } catch (err) {
       setError(err.message);
@@ -81,16 +131,7 @@ function Dependencies() {
     }
   };
 
-  useEffect(() => {
-    loadProjects();
-  }, []);
-
-  useEffect(() => {
-    if (selectedProject) {
-      loadDependencies(selectedProject);
-    }
-  }, [selectedProject]);
-
+  // Reset form.
   const resetForm = () => {
     setName("");
     setVersion("");
@@ -101,6 +142,7 @@ function Dependencies() {
     setEditingId(null);
   };
 
+  // Add or update dependency.
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -124,7 +166,7 @@ function Dependencies() {
 
     try {
       const url = editingId
-        ? `${DEPENDENCIES_API}/${editingId}`
+        ? DEPENDENCIES_API + "/" + editingId
         : DEPENDENCIES_API;
 
       const response = await fetch(url, {
@@ -152,6 +194,7 @@ function Dependencies() {
     }
   };
 
+  // Edit dependency.
   const handleEdit = (dependency) => {
     setEditingId(dependency._id);
     setName(dependency.name || "");
@@ -167,6 +210,7 @@ function Dependencies() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // Delete dependency.
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this dependency?")) {
       return;
@@ -176,7 +220,7 @@ function Dependencies() {
     setError("");
 
     try {
-      const response = await fetch(`${DEPENDENCIES_API}/${id}`, {
+      const response = await fetch(DEPENDENCIES_API + "/" + id, {
         method: "DELETE",
         headers
       });
@@ -196,8 +240,6 @@ function Dependencies() {
 
   return (
     <div className="page-content dependency-page">
-
-      {/* PAGE HEADING */}
       <section className="welcome-section">
         <div>
           <h1>Dependencies</h1>
@@ -208,24 +250,18 @@ function Dependencies() {
       </section>
 
       {message && (
-        <div className="dependency-message success">
-          {message}
-        </div>
+        <div className="dependency-message success">{message}</div>
       )}
 
       {error && (
-        <div className="dependency-message error">
-          {error}
-        </div>
+        <div className="dependency-message error">{error}</div>
       )}
 
-      {/* ADD / EDIT DEPENDENCY */}
       <section className="data-section dependency-form-section">
         <h2>{editingId ? "Edit Dependency" : "Add New Dependency"}</h2>
         <p>Record and manage the packages used in your project.</p>
 
         <form onSubmit={handleSubmit} className="dependency-form">
-
           <div className="dependency-field">
             <label>Select Project</label>
             <select
@@ -331,7 +367,6 @@ function Dependencies() {
         </form>
       </section>
 
-      {/* ALL DEPENDENCIES */}
       <section className="data-section dependency-list-section">
         <div className="dependency-list-heading">
           <div>
@@ -378,7 +413,9 @@ function Dependencies() {
                     <td>{dependency.latestVersion || "N/A"}</td>
                     <td>{dependency.packageManager}</td>
                     <td>
-                      <span className={`dependency-risk ${dependency.riskLevel}`}>
+                      <span
+                        className={"dependency-risk " + dependency.riskLevel}
+                      >
                         {dependency.riskLevel}
                       </span>
                     </td>
@@ -418,7 +455,6 @@ function Dependencies() {
         </button>
       </section>
 
-      {/* PAGE-SPECIFIC STYLES */}
       <style>{`
         .dependency-page {
           color: #27364b;

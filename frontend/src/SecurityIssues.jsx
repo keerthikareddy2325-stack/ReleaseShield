@@ -27,33 +27,129 @@ function SecurityIssues() {
   });
 
   // LOAD PROJECTS
-  const loadProjects = async () => {
-    try {
-      const response = await fetch(PROJECTS_API, {
-        headers: getHeaders()
+  useEffect(() => {
+    let active = true;
+
+    Promise.resolve()
+      .then(() =>
+        fetch(PROJECTS_API, {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
+          }
+        })
+      )
+      .then(async (response) => {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load projects.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        if (!active) return;
+
+        const projectList = Array.isArray(data)
+          ? data
+          : data.projects || [];
+
+        setProjects(projectList);
+
+        if (projectList.length > 0) {
+          setSelectedProject(projectList[0]._id);
+        } else {
+          setSelectedProject("");
+          setIssues([]);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || "Unable to load projects.");
+          setLoading(false);
+        }
       });
 
-      const data = await response.json();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to load projects.");
-      }
+  // LOAD SECURITY ISSUES WHEN PROJECT CHANGES
+  useEffect(() => {
+    let active = true;
 
-      const projectList = Array.isArray(data)
-        ? data
-        : data.projects || [];
-
-      setProjects(projectList);
-
-      if (projectList.length > 0) {
-        setSelectedProject((current) => current || projectList[0]._id);
-      }
-    } catch (err) {
-      setError(err.message);
+    if (!selectedProject) {
+      return () => {
+        active = false;
+      };
     }
+
+    Promise.resolve()
+      .then(() => {
+        if (active) {
+          setLoading(true);
+          setError("");
+        }
+
+        return fetch(
+          `${SECURITY_API}/project/${selectedProject}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
+            }
+          }
+        );
+      })
+      .then(async (response) => {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load security issues.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        if (!active) return;
+
+        const issueList = Array.isArray(data)
+          ? data
+          : data.securityIssues || data.issues || [];
+
+        setIssues(issueList);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || "Unable to load security issues.");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedProject]);
+
+  // RESET FORM
+  const resetForm = () => {
+    setTitle("");
+    setDescription("");
+    setSeverity("high");
+    setStatus("open");
+    setCveId("");
+    setRecommendation("");
+    setEditingId(null);
   };
 
-  // LOAD SECURITY ISSUES
+  // LOAD SECURITY ISSUES (USED BY REFRESH AND CRUD ACTIONS)
   const loadIssues = async (projectId = selectedProject) => {
     if (!projectId) {
       setIssues([]);
@@ -82,31 +178,10 @@ function SecurityIssues() {
 
       setIssues(issueList);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to load security issues.");
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadProjects();
-  }, []);
-
-  useEffect(() => {
-    if (selectedProject) {
-      loadIssues(selectedProject);
-    }
-  }, [selectedProject]);
-
-  // RESET FORM
-  const resetForm = () => {
-    setTitle("");
-    setDescription("");
-    setSeverity("high");
-    setStatus("open");
-    setCveId("");
-    setRecommendation("");
-    setEditingId(null);
   };
 
   // CREATE / UPDATE SECURITY ISSUE
@@ -161,7 +236,7 @@ function SecurityIssues() {
       resetForm();
       await loadIssues(selectedProject);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to save security issue.");
     }
   };
 
@@ -214,7 +289,7 @@ function SecurityIssues() {
       setMessage("Security issue deleted successfully.");
       await loadIssues(selectedProject);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to delete security issue.");
     }
   };
 
@@ -266,6 +341,8 @@ function SecurityIssues() {
                 resetForm();
                 setMessage("");
                 setError("");
+                setIssues([]);
+                setLoading(Boolean(e.target.value));
                 setSelectedProject(e.target.value);
               }}
               required

@@ -25,38 +25,7 @@ function Releases() {
     Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
   });
 
-  // LOAD PROJECTS
-  const loadProjects = async () => {
-    try {
-      setError("");
-
-      const response = await fetch(`${API}/projects`, {
-        method: "GET",
-        headers: getHeaders()
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to load projects.");
-      }
-
-      const projectList = data.projects || [];
-
-      setProjects(projectList);
-
-      if (projectList.length > 0) {
-        setProjectId((current) => current || projectList[0]._id);
-      } else {
-        setProjectId("");
-        setReleases([]);
-      }
-    } catch (err) {
-      setError(err.message || "Unable to load projects.");
-    }
-  };
-
-  // LOAD RELEASES
+  // LOAD RELEASES (USED BY REFRESH AND CRUD ACTIONS)
   const loadReleases = async (id = projectId) => {
     if (!id) {
       setReleases([]);
@@ -68,13 +37,10 @@ function Releases() {
       setLoading(true);
       setError("");
 
-      const response = await fetch(
-        `${API}/releases/project/${id}`,
-        {
-          method: "GET",
-          headers: getHeaders()
-        }
-      );
+      const response = await fetch(`${API}/releases/project/${id}`, {
+        method: "GET",
+        headers: getHeaders()
+      });
 
       const data = await response.json();
 
@@ -90,14 +56,104 @@ function Releases() {
     }
   };
 
+  // INITIAL PROJECT LOADING
   useEffect(() => {
-    loadProjects();
+    let active = true;
+
+    Promise.resolve()
+      .then(() =>
+        fetch(`${API}/projects`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
+          }
+        })
+      )
+      .then(async (response) => {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load projects.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        if (!active) return;
+
+        const projectList = data.projects || [];
+
+        setProjects(projectList);
+
+        if (projectList.length > 0) {
+          setProjectId(projectList[0]._id);
+        } else {
+          setProjectId("");
+          setReleases([]);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || "Unable to load projects.");
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
+  // LOAD RELEASES WHEN PROJECT CHANGES
   useEffect(() => {
-    if (projectId) {
-      loadReleases(projectId);
+    let active = true;
+
+    if (!projectId) {
+      return () => {
+        active = false;
+      };
     }
+
+    Promise.resolve()
+      .then(() =>
+        fetch(`${API}/releases/project/${projectId}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
+          }
+        })
+      )
+      .then(async (response) => {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load releases.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        if (active) {
+          setReleases(data.releases || []);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || "Unable to load releases.");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, [projectId]);
 
   // HANDLE INPUT CHANGES
@@ -281,7 +337,6 @@ function Releases() {
 
   return (
     <div style={{ padding: "25px 0" }}>
-
       {/* SELECT PROJECT */}
       <section className="data-section">
         <div className="section-heading">
@@ -298,10 +353,14 @@ function Releases() {
             <select
               value={projectId}
               onChange={(e) => {
+                const nextProjectId = e.target.value;
+
                 resetForm();
                 setMessage("");
                 setError("");
-                setProjectId(e.target.value);
+                setReleases([]);
+                setLoading(Boolean(nextProjectId));
+                setProjectId(nextProjectId);
               }}
               style={inputStyle}
               required
@@ -337,20 +396,11 @@ function Releases() {
           </div>
         </div>
 
-        {message && (
-          <div style={successStyle}>
-            {message}
-          </div>
-        )}
+        {message && <div style={successStyle}>{message}</div>}
 
-        {error && (
-          <div style={errorStyle}>
-            {error}
-          </div>
-        )}
+        {error && <div style={errorStyle}>{error}</div>}
 
         <form onSubmit={handleSubmit} style={formStyle}>
-
           <div>
             <label style={labelStyle}>Version *</label>
 
@@ -479,13 +529,9 @@ function Releases() {
                         <strong>{release.version}</strong>
                       </td>
 
-                      <td>
-                        {release.description || "-"}
-                      </td>
+                      <td>{release.description || "-"}</td>
 
-                      <td>
-                        {release.riskScore ?? 0}/100
-                      </td>
+                      <td>{release.riskScore ?? 0}/100</td>
 
                       <td>
                         <span

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const API_URL = "http://localhost:5000/api";
 
@@ -7,7 +7,7 @@ function Checklists() {
   const [projects, setProjects] = useState([]);
   const [checklists, setChecklists] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -19,72 +19,107 @@ function Checklists() {
     completed: false
   });
 
-  const getHeaders = () => ({
+  const getHeaders = useCallback(() => ({
     "Content-Type": "application/json",
     Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
-  });
+  }), []);
 
-  useEffect(() => {
-    fetchProjects();
-  }, []);
+  // API REQUEST: FETCH PROJECTS
+  const requestProjects = useCallback(async () => {
+    const response = await fetch(`${API_URL}/projects`, {
+      headers: getHeaders()
+    });
 
-  useEffect(() => {
-    if (selectedProject) {
-      fetchChecklists();
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to load projects.");
     }
-  }, [selectedProject]);
 
-  const fetchProjects = async () => {
-    try {
-      setError("");
+    return Array.isArray(data) ? data : data.projects || [];
+  }, [getHeaders]);
 
-      const response = await fetch(`${API_URL}/projects`, {
-        headers: getHeaders()
+  // API REQUEST: FETCH CHECKLISTS
+  const requestChecklists = useCallback(async (projectId) => {
+    const response = await fetch(
+      `${API_URL}/checklists/project/${projectId}`,
+      { headers: getHeaders() }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to load checklist items.");
+    }
+
+    return Array.isArray(data) ? data : data.checklistItems || [];
+  }, [getHeaders]);
+
+  // FETCH PROJECTS ON PAGE LOAD
+  useEffect(() => {
+    let active = true;
+
+    requestProjects()
+      .then((projectList) => {
+        if (!active) return;
+
+        setProjects(projectList);
+
+        if (projectList.length > 0) {
+          setSelectedProject((current) =>
+            current || projectList[0]._id
+          );
+        } else {
+          setChecklists([]);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+        setLoading(false);
       });
 
-      const data = await response.json();
+    return () => {
+      active = false;
+    };
+  }, [requestProjects]);
 
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to load projects.");
-      }
+  // FETCH CHECKLISTS WHEN PROJECT CHANGES
+  useEffect(() => {
+    if (!selectedProject) return;
 
-      const projectList = Array.isArray(data)
-        ? data
-        : data.projects || [];
+    let active = true;
 
-      setProjects(projectList);
+    requestChecklists(selectedProject)
+      .then((items) => {
+        if (!active) return;
+        setChecklists(items);
+        setError("");
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+        setChecklists([]);
+        setLoading(false);
+      });
 
-      if (projectList.length > 0) {
-        setSelectedProject(projectList[0]._id);
-      }
-    } catch (err) {
-      setError(err.message);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [selectedProject, requestChecklists]);
 
+  // REUSABLE CHECKLIST REFRESH
   const fetchChecklists = async () => {
     if (!selectedProject) return;
 
     setLoading(true);
-    setError("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/checklists/project/${selectedProject}`,
-        { headers: getHeaders() }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to load checklist items.");
-      }
-
-      const items = Array.isArray(data)
-        ? data
-        : data.checklistItems || [];
-
+      const items = await requestChecklists(selectedProject);
       setChecklists(items);
+      setError("");
     } catch (err) {
       setError(err.message);
       setChecklists([]);
@@ -93,6 +128,7 @@ function Checklists() {
     }
   };
 
+  // FORM INPUT CHANGE
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
 
@@ -102,6 +138,7 @@ function Checklists() {
     }));
   };
 
+  // RESET FORM
   const resetForm = () => {
     setForm({
       title: "",
@@ -113,8 +150,10 @@ function Checklists() {
     setEditingId(null);
   };
 
+  // ADD / UPDATE CHECKLIST ITEM
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError("");
     setMessage("");
 
@@ -162,6 +201,7 @@ function Checklists() {
     }
   };
 
+  // EDIT CHECKLIST ITEM
   const handleEdit = (item) => {
     setEditingId(item._id);
 
@@ -175,9 +215,13 @@ function Checklists() {
     setError("");
     setMessage("");
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
   };
 
+  // TOGGLE CHECKLIST STATUS
   const handleToggle = async (item) => {
     setError("");
     setMessage("");
@@ -207,6 +251,7 @@ function Checklists() {
     }
   };
 
+  // DELETE CHECKLIST ITEM
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this checklist item?")) {
       return;
@@ -238,6 +283,7 @@ function Checklists() {
     }
   };
 
+  // SUMMARY COUNTS
   const completedCount = checklists.filter(
     (item) => item.completed
   ).length;
@@ -322,6 +368,7 @@ function Checklists() {
                   setSelectedProject(e.target.value);
                   setMessage("");
                   setError("");
+                  setLoading(true);
                 }}
                 required
               >

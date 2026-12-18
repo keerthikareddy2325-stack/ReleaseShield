@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const PROJECTS_API = "http://localhost:5000/api/projects";
 const BUGS_API = "http://localhost:5000/api/bugs";
@@ -27,7 +27,8 @@ function Bugs() {
     Authorization: `Bearer ${localStorage.getItem("releaseShieldToken")}`
   });
 
-  const fetchProjects = async () => {
+  // FETCH PROJECTS
+  const fetchProjects = useCallback(async () => {
     const response = await fetch(PROJECTS_API, {
       headers: getHeaders()
     });
@@ -53,9 +54,10 @@ function Bugs() {
       setSelectedProject("");
       setBugs([]);
     }
-  };
+  }, []);
 
-  const fetchBugs = async (projectId) => {
+  // FETCH BUGS
+  const fetchBugs = useCallback(async (projectId) => {
     if (!projectId) {
       setBugs([]);
       return;
@@ -75,8 +77,9 @@ function Bugs() {
     }
 
     setBugs(data.bugs || []);
-  };
+  }, []);
 
+  // LOAD PROJECTS ON PAGE LOAD
   useEffect(() => {
     const loadProjects = async () => {
       try {
@@ -91,8 +94,9 @@ function Bugs() {
     };
 
     loadProjects();
-  }, []);
+  }, [fetchProjects]);
 
+  // LOAD BUGS WHEN PROJECT CHANGES
   useEffect(() => {
     if (!selectedProject) return;
 
@@ -109,8 +113,9 @@ function Bugs() {
     };
 
     loadBugs();
-  }, [selectedProject]);
+  }, [selectedProject, fetchBugs]);
 
+  // HANDLE FORM INPUTS
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -120,6 +125,7 @@ function Bugs() {
     }));
   };
 
+  // RESET FORM
   const resetForm = () => {
     setForm({
       title: "",
@@ -132,6 +138,7 @@ function Bugs() {
     setEditingId(null);
   };
 
+  // CREATE / UPDATE BUG
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -189,6 +196,7 @@ function Bugs() {
     }
   };
 
+  // EDIT BUG
   const handleEdit = (bug) => {
     setForm({
       title: bug.title || "",
@@ -208,6 +216,7 @@ function Bugs() {
     });
   };
 
+  // DELETE BUG
   const handleDelete = async (bugId) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this bug?"
@@ -242,6 +251,7 @@ function Bugs() {
     }
   };
 
+  // REFRESH DATA
   const handleRefresh = async () => {
     try {
       setError("");

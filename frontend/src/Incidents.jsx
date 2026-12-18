@@ -12,6 +12,11 @@ const initialForm = {
   resolution: ""
 };
 
+const getHeaders = (token) => ({
+  "Content-Type": "application/json",
+  Authorization: `Bearer ${token}`
+});
+
 function Incidents() {
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
@@ -24,53 +29,119 @@ function Incidents() {
 
   const token = localStorage.getItem("releaseShieldToken");
 
-  const headers = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`
-  };
-
+  // FETCH PROJECTS
   useEffect(() => {
-    fetchProjects();
-  }, []);
+    let active = true;
 
-  useEffect(() => {
-    if (selectedProject) {
-      fetchIncidents(selectedProject);
-    } else {
-      setIncidents([]);
-    }
-  }, [selectedProject]);
+    Promise.resolve()
+      .then(() =>
+        fetch(`${API_URL}/projects`, {
+          headers: getHeaders(token)
+        })
+      )
+      .then(async (response) => {
+        const data = await response.json();
 
-  const fetchProjects = async () => {
-    try {
-      setError("");
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to fetch projects.");
+        }
 
-      const response = await fetch(`${API_URL}/projects`, {
-        headers
+        return data;
+      })
+      .then((data) => {
+        if (!active) return;
+
+        const projectList = Array.isArray(data)
+          ? data
+          : data.projects || [];
+
+        setProjects(projectList);
+
+        if (projectList.length > 0) {
+          setSelectedProject(projectList[0]._id);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message);
+        }
       });
 
-      const data = await response.json();
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to fetch projects.");
-      }
+  // FETCH INCIDENTS WHEN PROJECT CHANGES
+  useEffect(() => {
+    let active = true;
 
-      const projectList = Array.isArray(data)
-        ? data
-        : data.projects || [];
+    if (!selectedProject) {
+      Promise.resolve().then(() => {
+        if (active) {
+          setIncidents([]);
+          setLoading(false);
+        }
+      });
 
-      setProjects(projectList);
-
-      if (projectList.length > 0) {
-        setSelectedProject(projectList[0]._id);
-      }
-    } catch (err) {
-      setError(err.message);
+      return () => {
+        active = false;
+      };
     }
-  };
 
+    Promise.resolve()
+      .then(async () => {
+        if (!active) return null;
+
+        setLoading(true);
+        setError("");
+
+        const response = await fetch(
+          `${API_URL}/incidents/project/${selectedProject}`,
+          {
+            headers: getHeaders(token)
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to fetch incidents.");
+        }
+
+        return data;
+      })
+      .then((data) => {
+        if (!active || data === null) return;
+
+        setIncidents(
+          Array.isArray(data)
+            ? data
+            : data.incidents || []
+        );
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedProject, token]);
+
+  // REFRESH INCIDENTS
   const fetchIncidents = async (projectId = selectedProject) => {
-    if (!projectId) return;
+    if (!projectId) {
+      setIncidents([]);
+      return;
+    }
 
     try {
       setLoading(true);
@@ -78,7 +149,9 @@ function Incidents() {
 
       const response = await fetch(
         `${API_URL}/incidents/project/${projectId}`,
-        { headers }
+        {
+          headers: getHeaders(token)
+        }
       );
 
       const data = await response.json();
@@ -113,6 +186,7 @@ function Incidents() {
     setEditingId(null);
   };
 
+  // CREATE / UPDATE INCIDENT
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -150,7 +224,7 @@ function Incidents() {
 
       const response = await fetch(url, {
         method,
-        headers,
+        headers: getHeaders(token),
         body: JSON.stringify(payload)
       });
 
@@ -173,6 +247,7 @@ function Incidents() {
     }
   };
 
+  // EDIT INCIDENT
   const handleEdit = (incident) => {
     setEditingId(incident._id);
 
@@ -194,6 +269,7 @@ function Incidents() {
     });
   };
 
+  // DELETE INCIDENT
   const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this incident?"
@@ -209,7 +285,7 @@ function Incidents() {
         `${API_URL}/incidents/${id}`,
         {
           method: "DELETE",
-          headers
+          headers: getHeaders(token)
         }
       );
 
@@ -231,6 +307,7 @@ function Incidents() {
     }
   };
 
+  // UPDATE INCIDENT STATUS
   const handleStatusUpdate = async (incident, newStatus) => {
     try {
       setError("");
@@ -249,7 +326,7 @@ function Incidents() {
         `${API_URL}/incidents/${incident._id}`,
         {
           method: "PUT",
-          headers,
+          headers: getHeaders(token),
           body: JSON.stringify(updatedIncident)
         }
       );
@@ -267,6 +344,7 @@ function Incidents() {
     }
   };
 
+  // BADGE STYLES
   const getBadgeStyle = (value) => {
     const styles = {
       critical: { background: "#fee2e2", color: "#b91c1c" },
@@ -319,12 +397,15 @@ function Incidents() {
   };
 
   const total = incidents.length;
+
   const openCount = incidents.filter(
     (item) => item.status === "open"
   ).length;
+
   const progressCount = incidents.filter(
     (item) => item.status === "in-progress"
   ).length;
+
   const resolvedCount = incidents.filter(
     (item) => item.status === "resolved"
   ).length;
@@ -335,6 +416,7 @@ function Incidents() {
         <h2 style={{ margin: "0 0 7px", fontSize: "25px" }}>
           Incident Management
         </h2>
+
         <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
           Track, manage, and resolve software incidents across your projects.
         </p>
@@ -372,6 +454,7 @@ function Incidents() {
         border: "1px solid #e2e8f0"
       }}>
         <label style={labelStyle}>Select Project</label>
+
         <select
           value={selectedProject}
           onChange={(e) => setSelectedProject(e.target.value)}
@@ -404,7 +487,7 @@ function Incidents() {
           <div
             key={title}
             style={{
-              background: "#fff",
+              background,
               border: "1px solid #e2e8f0",
               borderRadius: "10px",
               padding: "18px"
@@ -417,6 +500,7 @@ function Incidents() {
             }}>
               {title}
             </p>
+
             <h2 style={{
               margin: 0,
               fontSize: "27px",
@@ -447,6 +531,7 @@ function Incidents() {
           }}>
             <div>
               <label style={labelStyle}>Incident Title *</label>
+
               <input
                 name="title"
                 value={form.title}
@@ -459,6 +544,7 @@ function Incidents() {
 
             <div>
               <label style={labelStyle}>Severity</label>
+
               <select
                 name="severity"
                 value={form.severity}
@@ -474,6 +560,7 @@ function Incidents() {
 
             <div>
               <label style={labelStyle}>Environment</label>
+
               <select
                 name="environment"
                 value={form.environment}
@@ -489,6 +576,7 @@ function Incidents() {
             {editingId && (
               <div>
                 <label style={labelStyle}>Status</label>
+
                 <select
                   name="status"
                   value={form.status}
@@ -505,6 +593,7 @@ function Incidents() {
 
           <div style={{ marginTop: "16px" }}>
             <label style={labelStyle}>Description</label>
+
             <textarea
               name="description"
               value={form.description}
@@ -518,6 +607,7 @@ function Incidents() {
           {editingId && (
             <div style={{ marginTop: "16px" }}>
               <label style={labelStyle}>Resolution Details</label>
+
               <textarea
                 name="resolution"
                 value={form.resolution}
@@ -580,6 +670,7 @@ function Incidents() {
         }}>
           <div>
             <h3 style={{ margin: "0 0 5px" }}>All Incidents</h3>
+
             <p style={{
               margin: 0,
               color: "#64748b",
@@ -653,6 +744,7 @@ function Incidents() {
                       maxWidth: "280px"
                     }}>
                       <strong>{incident.title}</strong>
+
                       <p style={{
                         margin: "5px 0 0",
                         color: "#64748b",
