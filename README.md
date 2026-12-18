@@ -1,4 +1,4 @@
-﻿# ReleaseShield ΓÇô Intelligent Software Release Risk Management
+﻿# ReleaseShield - Intelligent Software Release Risk Management
 
 ## Project Overview
 
@@ -87,11 +87,11 @@ The maximum risk score is capped at 100.
 
 ### Release Readiness Categories
 
-| Risk Score / Condition                                        | Release Status  |
-| ------------------------------------------------------------- | --------------- |
-| Critical unresolved bug or security issue, or risk score ΓëÑ 50 | Blocked         |
-| Risk score ΓëÑ 25 and below 50                                  | Needs Attention |
-| Risk score below 25 with no critical blocker                  | Ready           |
+| Risk Score / Condition                                         | Release Status  |
+| -------------------------------------------------------------- | --------------- |
+| Critical unresolved bug or security issue, or risk score >= 50 | Blocked         |
+| Risk score >= 25 and below 50                                  | Needs Attention |
+| Risk score below 25 with no critical blocker                   | Ready           |
 
 A release can be deployed only when the latest risk assessment indicates that it is Ready and no critical blocker exists.
 
@@ -145,32 +145,39 @@ ReleaseShield follows a structured client-server architecture.
 
 ```text
 ReleaseShield/
-Γöé
-Γö£ΓöÇΓöÇ backend/
-Γöé   Γö£ΓöÇΓöÇ config/
-Γöé   Γö£ΓöÇΓöÇ controllers/
-Γöé   Γö£ΓöÇΓöÇ middleware/
-Γöé   Γö£ΓöÇΓöÇ models/
-Γöé   Γö£ΓöÇΓöÇ routes/
-Γöé   Γö£ΓöÇΓöÇ services/
-Γöé   Γö£ΓöÇΓöÇ .env                 # Local configuration; not committed
-Γöé   Γö£ΓöÇΓöÇ package.json
-Γöé   ΓööΓöÇΓöÇ server.js
-Γöé
-Γö£ΓöÇΓöÇ frontend/
-Γöé   Γö£ΓöÇΓöÇ public/
-Γöé   Γö£ΓöÇΓöÇ src/
-Γöé   Γö£ΓöÇΓöÇ package.json
-Γöé   ΓööΓöÇΓöÇ vite.config.js
-Γöé
-Γö£ΓöÇΓöÇ screenshots/
-Γöé   Γö£ΓöÇΓöÇ dashboard-overview.webp.png
-Γöé   ΓööΓöÇΓöÇ release-risk-overview.webp.png
-Γöé
-Γö£ΓöÇΓöÇ postman/
-Γö£ΓöÇΓöÇ .gitignore
-ΓööΓöÇΓöÇ README.md
+├── backend/
+│   ├── config/
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   ├── package.json
+│   └── server.js
+│
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   ├── package.json
+│   └── vite.config.js
+│
+├── screenshots/
+│   ├── dashboard-overview.webp.png
+│   ├── release-risk-overview.webp.png
+│   ├── projects-management.png.png
+│   ├── bug-tracking.png.png
+│   ├── security-issues.png.png
+│   ├── dependencies.png.png
+│   ├── security-checklist.png.png
+│   ├── incidents.png.png
+│   └── releases.png.png
+│
+├── postman/
+├── .gitignore
+└── README.md
 ```
+
+Note: The `.env` file is created locally inside the backend folder and is excluded from GitHub.
 
 ## Application Screenshots
 
@@ -318,7 +325,7 @@ Postman was used during development to send API requests and inspect backend res
 
 The application includes API workflows for authentication, project management, bug tracking, security issues, dependencies, checklists, incidents, risk assessment, releases, and dashboard information.
 
-## AI-Assisted Development ΓÇô CodeZero
+## AI-Assisted Development - CodeZero
 
 CodeZero, a VS Code extension, was used as an AI-assisted development tool during the development and review of ReleaseShield.
 
@@ -384,7 +391,6 @@ The following activities were performed:
 **How CodeZero Helped:**
 
 - Inspected backend and frontend testing configuration.
-
 - Checked the available testing scripts and dependencies.
 - Identified the absence of a dedicated automated testing framework.
 - Reviewed validation and error-handling coverage across the application.
@@ -392,8 +398,8 @@ The following activities were performed:
 
 **Independent Verification:**
 
-- Checked the backend package.json test script.
-- Verified that the existing testMongo.js file is a manual diagnostic script, not an automated test suite.
+- Checked the backend `package.json` test script.
+- Verified that the existing `testMongo.js` file is a manual diagnostic script, not an automated test suite.
 - Reviewed the frontend build and lint scripts.
 - Confirmed that build and lint checks do not replace functional API testing.
 
@@ -430,8 +436,6 @@ CodeZero was used as an AI-assisted development and review tool for backend arch
 The project helped demonstrate practical full-stack development, REST API integration, database management, authentication, and AI-assisted software development practices.
 
 ---
+
 **GitHub Repository:**  
 https://github.com/keerthikareddy2325-stack/ReleaseShield
-
-
-
